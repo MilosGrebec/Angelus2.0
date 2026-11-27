@@ -1,0 +1,6 @@
+.venv/
+.angelus/
+__pycache__/
+*.pyc
+/Tensorflow/
+/zavrseni modeli/

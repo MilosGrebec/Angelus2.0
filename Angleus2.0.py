@@ -2,6 +2,7 @@ import customtkinter as ck
 import cv2
 from PIL import Image, ImageTk
 import tkinter as tk
+from tkinter import messagebox
 import numpy as np
 import os
 import tensorflow as tf
@@ -9,9 +10,26 @@ from object_detection.utils import label_map_util
 from object_detection.utils import visualization_utils as viz_utils
 from object_detection.builders import model_builder
 from object_detection.utils import config_util
-from object_detection.protos import pipeline_pb2
+from object_detection.protos import pipeline_pb2, string_int_label_map_pb2
 from google.protobuf import text_format
+from pathlib import Path
+import shutil
 import subprocess
+import sys
+
+from run_angelus import LABELIMG_DIR, RUNTIME
+
+WORKSPACE = Path("Tensorflow") / "workspace"
+MODELS = Path("zavrseni modeli")
+PRETRAINED_MODEL = "ssd_mobilenet_v2_fpnlite_320x320_coco17_tpu-8"
+
+
+def open_folder(path):
+    if sys.platform == "win32":
+        os.startfile(path)
+    else:
+        subprocess.Popen(["xdg-open", str(path)])
+
 
 class HowApp(ck.CTk):
     def __init__(self):
@@ -54,7 +72,7 @@ class HowApp(ck.CTk):
         self.button.grid(row=5,column=0,pady=10)
 
         self.text3=ck.CTkTextbox(self.FRAME,state="normal",width=600,height=100)
-        self.text3.insert("0.0","Now third step is to label those images with labelImg.py press button below to start it. When you open itpress Open Dir to open your folder with pictures and press W to draw anotation (name of the annotation should be same as object) on exact corner of object, see example below and do that for every object     you want to detect and for every picture. CAUTION: When you finish labeling one image press ctrl+s to  save it.")
+        self.text3.insert("0.0","Use LabelImg to annotate your images in Pascal VOC format. Press Label to open it. When you open itpress Open Dir to open your folder with pictures and press W to draw anotation (name of the annotation should be same as object) on exact corner of object, see example below and do that for every object     you want to detect and for every picture. CAUTION: When you finish labeling one image press ctrl+s to  save it.")
         self.text3.grid(row=6,column=0,pady=10)
         self.text3.configure(state="disabled")
 
@@ -84,213 +102,133 @@ class HowApp(ck.CTk):
         self.button3.grid(row=11,column=0,pady=10)
 
         self.text5=ck.CTkTextbox(self.FRAME,state="normal",width=600,height=65)
-        self.text5.insert("0.0","Final thing is just to press Train button and cmd will open and will start training and while it's doing that  your CPU usage will be near 100%, when it's done restart this program and you will have your model in    combo box.")
+        self.text5.insert("0.0","Press Train to start. Progress appears in the terminal. When training finishes, restart Angelus to select your model.")
         self.text5.grid(row=12,column=0,pady=10)
         self.text5.configure(state="disabled")
 
         self.button4=ck.CTkButton(self.FRAME,text="Train",command=self.train)
         self.button4.grid(row=13,column=0,pady=10)
+
+    def model_labels(self):
+        labels = [name.strip() for name in self.textbox2.get("1.0", "end").split(",")]
+        if any(not label or label in {".", ".."} or any(
+            character in label for character in '/\\<>:"|?*\n\r'
+        ) for label in labels):
+            raise ValueError("Enter valid object names separated by commas.")
+        if len(set(labels)) != len(labels):
+            raise ValueError("Enter each object name once.")
+        return labels
+
     def train(self):
-        self.modelName = self.textbox2.get("0.0", "end")
-        CUSTOM_MODEL_NAME = "model_"+self.modelName.strip()
-        PRETRAINED_MODEL_NAME = 'ssd_mobilenet_v2_fpnlite_320x320_coco17_tpu-8'
-        PRETRAINED_MODEL_URL = 'http://download.tensorflow.org/models/object_detection/tf2/20200711/ssd_mobilenet_v2_fpnlite_320x320_coco17_tpu-8.tar.gz'
-        TF_RECORD_SCRIPT_NAME = 'generate_tfrecord.py'
-        LABEL_MAP_NAME = 'label_map.pbtxt'
-        paths = {
-            'WORKSPACE_PATH': os.path.join('Tensorflow', 'workspace'),
-            'SCRIPTS_PATH': os.path.join('Tensorflow', 'scripts'),
-            'APIMODEL_PATH': os.path.join('Tensorflow', 'models'),
-            'ANNOTATION_PATH': os.path.join('Tensorflow', 'workspace', 'annotations'),
-            'IMAGE_PATH': os.path.join('Tensorflow', 'workspace', 'images'),
-            'MODEL_PATH': os.path.join('Tensorflow', 'workspace', 'models'),
-            'PRETRAINED_MODEL_PATH': os.path.join('Tensorflow', 'workspace', 'pre-trained-models'),
-            'CHECKPOINT_PATH': os.path.join('Tensorflow', 'workspace', 'models', CUSTOM_MODEL_NAME),
-            'OUTPUT_PATH': os.path.join('Tensorflow', 'workspace', 'models', CUSTOM_MODEL_NAME, 'export'),
-            'TFJS_PATH': os.path.join('Tensorflow', 'workspace', 'models', CUSTOM_MODEL_NAME, 'tfjsexport'),
-            'TFLITE_PATH': os.path.join('Tensorflow', 'workspace', 'models', CUSTOM_MODEL_NAME, 'tfliteexport'),
-            'PROTOC_PATH': os.path.join('Tensorflow', 'protoc')
-        }
-        files = {
-            'PIPELINE_CONFIG': os.path.join('Tensorflow', 'workspace', 'models',CUSTOM_MODEL_NAME,'pipeline.config'),
-            'TF_RECORD_SCRIPT': os.path.join(paths['SCRIPTS_PATH'], TF_RECORD_SCRIPT_NAME),
-            'LABELMAP': os.path.join(paths['ANNOTATION_PATH'], LABEL_MAP_NAME)
-        }
-        for path in paths.values():
-            if not os.path.exists(path):
-                if os.name == 'nt':
-                    proc = subprocess.run('mkdir '+path, shell=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-                    print(proc.stdout.decode())
-        self.model=self.modelName.split(",")
-        names_list = [name.strip() for name in self.modelName.split(',')]
-        labels = [{'name': name, 'id': index + 1} for index, name in enumerate(names_list)]
-        print("bitno jedan")
-        with open(files['LABELMAP'], 'w') as f:
-            for label in labels:
-                print("bitno jako")
-                f.write('item { \n')
-                f.write('\tname:\'{}\'\n'.format(label['name']))
-                f.write('\tid:{}\n'.format(label['id']))
-                f.write('}\n')
-        train_command = [
-            os.path.join('zmaj', 'Scripts', 'python.exe'),
-            files['TF_RECORD_SCRIPT'],
-            '-x', os.path.join(paths['IMAGE_PATH'], 'train'),
-            '-l', files['LABELMAP'],
-            '-o', os.path.join(paths['ANNOTATION_PATH'], 'train.record')
-        ]
-        test_command = [
-            os.path.join('zmaj', 'Scripts', 'python.exe'),
-            files['TF_RECORD_SCRIPT'],
-            '-x', os.path.join(paths['IMAGE_PATH'], 'test'),
-            '-l', files['LABELMAP'],
-            '-o', os.path.join(paths['ANNOTATION_PATH'], 'test.record')
-        ]
-        copy_command = [
-            'cmd.exe',
-            '/c',
-            'copy',
-            os.path.join(paths['PRETRAINED_MODEL_PATH'],PRETRAINED_MODEL_NAME,'pipeline.config'),
-            os.path.join(paths['CHECKPOINT_PATH'].strip())
-        ]
-        if not os.path.exists(files['TF_RECORD_SCRIPT']):
-            print("S")
-            proc = subprocess.run('git clone https://github.com/nicknochnack/GenerateTFRecord' + paths['SCRIPTS_PATH'], shell=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-            print(proc.stdout.decode())
-        print("bitno")
+        try:
+            labels = self.model_labels()
+            model_name = "model_" + ",".join(labels)
+            pretrained = WORKSPACE / "pre-trained-models" / PRETRAINED_MODEL
+            pretrained_config = pretrained / "pipeline.config"
+            if not pretrained_config.is_file() or not (pretrained / "checkpoint" / "ckpt-0.index").is_file():
+                raise FileNotFoundError(f"Extract the Model Zoo checkpoint to {pretrained}. See the README.")
 
-        proc = subprocess.run(train_command, capture_output=True, text=True)
-        if proc.returncode != 0:
-            print("Error:", proc.stderr)
-        else :
-            print(proc.stdout)
+            images = WORKSPACE / "images"
+            for split in ("train", "test"):
+                if not any((images / split).glob("*.xml")):
+                    raise ValueError(f"Add Pascal VOC XML annotations and images to {images / split}.")
 
-        proc = subprocess.run(test_command, capture_output=True, text=True)
-        if proc.returncode !=0:
-            print("Error:", proc.stderr)
-        else:
-            print(proc.stdout)
+            annotations = WORKSPACE / "annotations"
+            annotations.mkdir(parents=True, exist_ok=True)
+            labelmap = annotations / "label_map.pbtxt"
+            mapping = string_int_label_map_pb2.StringIntLabelMap()
+            for index, label in enumerate(labels, start=1):
+                mapping.item.add(name=label, id=index)
+            labelmap.write_text(text_format.MessageToString(mapping), encoding="utf-8")
 
-        if os.name == 'nt':
-            print(copy_command)
-            proc = subprocess.run(copy_command, capture_output=True, text=True)
-            if proc.returncode != 0:
-                print("Error:", proc.stderr)
-            else:
-                print(proc.stdout)
+            for split in ("train", "test"):
+                subprocess.run(
+                    [
+                        sys.executable, str(RUNTIME / "generate_tfrecord.py"),
+                        "-x", str(images / split), "-l", str(labelmap),
+                        "-o", str(annotations / f"{split}.record"),
+                    ],
+                    check=True,
+                )
 
-        print(files['PIPELINE_CONFIG'])
-        config = config_util.get_configs_from_pipeline_file(files['PIPELINE_CONFIG'])
-        pipeline_config = pipeline_pb2.TrainEvalPipelineConfig()
-        with tf.io.gfile.GFile(files['PIPELINE_CONFIG'], "r") as f:
-            proto_str = f.read()
-            text_format.Merge(proto_str, pipeline_config)
-        pipeline_config.model.ssd.num_classes = len(labels)
-        pipeline_config.train_config.batch_size = 4
-        pipeline_config.train_config.fine_tune_checkpoint = os.path.join(paths['PRETRAINED_MODEL_PATH'],
-                                                                         PRETRAINED_MODEL_NAME, 'checkpoint', 'ckpt-0')
-        pipeline_config.train_config.fine_tune_checkpoint_type = "detection"
-        pipeline_config.train_input_reader.label_map_path = files['LABELMAP']
-        pipeline_config.train_input_reader.tf_record_input_reader.input_path[:] = [
-            os.path.join(paths['ANNOTATION_PATH'], 'train.record')]
-        pipeline_config.eval_input_reader[0].label_map_path = files['LABELMAP']
-        pipeline_config.eval_input_reader[0].tf_record_input_reader.input_path[:] = [
-            os.path.join(paths['ANNOTATION_PATH'], 'test.record')]
-        config_text = text_format.MessageToString(pipeline_config)
-        with tf.io.gfile.GFile(files['PIPELINE_CONFIG'], "wb") as f:
-            f.write(config_text)
-        TRAINING_SCRIPT = os.path.join(paths['APIMODEL_PATH'], 'research', 'object_detection', 'model_main_tf2.py')
-        command2 = [
-            'zmaj\\Scripts\\python.exe',
-            'Tensorflow\\models\\research\\object_detection\\model_main_tf2.py',
-            '--model_dir=Tensorflow\\workspace\\models\\'+CUSTOM_MODEL_NAME,
-            '--pipeline_config_path=Tensorflow\\workspace\\models\\'+CUSTOM_MODEL_NAME+'\\pipeline.config',
-            '--num_train_steps=4000'
-        ]
-        MakeFolderCommand=[
-            'mkdir',
-            os.path.join('zavrseni modeli', CUSTOM_MODEL_NAME)
-        ]
-        copyLabelMap = [
-            'cmd.exe',
-            '/c',
-            'copy',
-            os.path.join('Tensorflow', 'workspace', 'annotations', 'label_map.pbtxt'),
-            os.path.join('zavrseni modeli',CUSTOM_MODEL_NAME)
+            model_dir = WORKSPACE / "models" / model_name
+            model_dir.mkdir(parents=True, exist_ok=True)
+            config_path = model_dir / "pipeline.config"
+            config = pipeline_pb2.TrainEvalPipelineConfig()
+            text_format.Merge(pretrained_config.read_text(encoding="utf-8"), config)
+            config.model.ssd.num_classes = len(labels)
+            config.train_config.batch_size = 4
+            config.train_config.fine_tune_checkpoint = str(pretrained / "checkpoint" / "ckpt-0")
+            config.train_config.fine_tune_checkpoint_type = "detection"
+            for reader, split in ((config.train_input_reader, "train"), (config.eval_input_reader[0], "test")):
+                reader.label_map_path = str(labelmap)
+                reader.tf_record_input_reader.input_path[:] = [str(annotations / f"{split}.record")]
+            config_path.write_text(text_format.MessageToString(config), encoding="utf-8")
 
-        ]
-        copyModel=[
-            'cmd.exe',
-            '/c',
-            'copy',
-            os.path.join('Tensorflow','workspace','models',CUSTOM_MODEL_NAME),
-            os.path.join('zavrseni modeli', CUSTOM_MODEL_NAME)
-        ]
-        print(command2)
-        proc = subprocess.run(command2, capture_output=True, text=True)
-        if proc.returncode != 0:
-            print("Error:", proc.stderr)
-        else:
-            print(proc.stdout)
-            print("Kopiranje")
-            proc = subprocess.run(MakeFolderCommand, shell=True,stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-            print(proc.stdout.decode())
-            labelmap = subprocess.run(copyLabelMap, capture_output=True, text=True)
-            if labelmap.returncode != 0:
-                print("Error:", labelmap.stderr)
-            else:
-                print(labelmap.stdout)
-            model = subprocess.run(copyModel, capture_output=True, text=True)
-            if model.returncode != 0:
-                print("Error:", model.stderr)
-            else:
-                print(model.stdout)
+            subprocess.run(
+                [
+                    sys.executable, "-m", "object_detection.model_main_tf2",
+                    f"--model_dir={model_dir}", f"--pipeline_config_path={config_path}",
+                    "--num_train_steps=4000", "--checkpoint_every_n=1000",
+                ],
+                check=True,
+            )
+            if tf.train.latest_checkpoint(str(model_dir)) is None:
+                raise ValueError(f"Training did not produce a checkpoint in {model_dir}.")
+            destination = MODELS / model_name
+            destination.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(labelmap, destination)
+            shutil.copy2(config_path, destination)
+            shutil.copy2(model_dir / "checkpoint", destination)
+            for checkpoint_file in model_dir.glob("ckpt-*"):
+                shutil.copy2(checkpoint_file, destination)
+            messagebox.showinfo("Training complete", "Restart Angelus to select the new model.", parent=self)
+        except (OSError, ValueError, subprocess.CalledProcessError) as error:
+            messagebox.showerror("Training failed", str(error), parent=self)
+
     def traintest(self):
-        path=os.path.join('Tensorflow','workspace','images')
-        subprocess.run(['explorer', path])
+        images = WORKSPACE / "images"
+        for split in ("train", "test"):
+            (images / split).mkdir(parents=True, exist_ok=True)
+        open_folder(images)
+
     def loadimg(self):
         img = Image.open("image2.png")
-        img = img.resize((200, 100), Image.ANTIALIAS)
+        img = img.resize((200, 100), Image.Resampling.LANCZOS)
         self.img_tk = ImageTk.PhotoImage(master=self.Cav1,image=img)
         self.Cav1.img = self.img_tk
         self.Cav1.create_image(0, 0, anchor=tk.NW, image=self.img_tk)
 
         img = Image.open("image1.png")
-        img = img.resize((200, 100), Image.ANTIALIAS)
+        img = img.resize((200, 100), Image.Resampling.LANCZOS)
         self.img_tk = ImageTk.PhotoImage(master=self.Cav2,image=img)
         self.Cav2.img = self.img_tk
         self.Cav2.create_image(0, 0, anchor=tk.NW, image=self.img_tk)
 
 
     def LabelImg(self):
-        self.modelName = self.textbox2.get("0.0", "end")
-        self.labels=self.modelName.split(',')
-        self.IMAGES_PATH = os.path.join('Tensorflow', 'workspace', 'images', 'collectedimages')
-        self.ZMAJ_PATH = os.path.join('Tensorflow', 'labelimg')
-        proc = subprocess.run("cd "+self.ZMAJ_PATH+" && python labelImg.py", shell=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-        print(proc.stdout.decode())
+        env = os.environ.copy()
+        # OpenCV's bundled Qt plugins are incompatible with PyQt's Qt build.
+        opencv_dir = Path(cv2.__file__).parent
+        for key in ("QT_QPA_PLATFORM_PLUGIN_PATH", "QT_QPA_FONTDIR"):
+            if key in env and opencv_dir in Path(env[key]).parents:
+                env.pop(key)
+        subprocess.Popen(
+            [sys.executable, str(LABELIMG_DIR / "labelImg.py")],
+            cwd=LABELIMG_DIR,
+            env=env,
+        )
 
     def modelFolder(self):
-        self.modelName = self.textbox2.get("0.0", "end")
-        self.labels=self.modelName.split(',')
-        self.IMAGES_PATH = os.path.join('Tensorflow', 'workspace', 'images', 'collectedimages')
-        print(self.labels)
-        if not os.path.exists(self.IMAGES_PATH):
-            if os.name == 'nt':
-                proc = subprocess.Popen('dir D:\zmaj\TFODCourse\\', shell=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-                out, err = proc.communicate()
-                print(out.decode())
-                proc=subprocess.run('mkdir nisam',shell=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-                print(proc.stdout.decode())
-        for label in self.labels:
-            print(label)
-            path = os.path.join(self.IMAGES_PATH, label)
-            print(path)
-            if not os.path.exists(path):
-                print(path)
-                proc=subprocess.run('mkdir '+path,shell=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-                print(proc.stdout.decode())
-                subprocess.run(['explorer', path])
+        try:
+            labels = self.model_labels()
+            collected = WORKSPACE / "images" / "collectedimages"
+            for label in labels:
+                (collected / label).mkdir(parents=True, exist_ok=True)
+            open_folder(collected)
+        except (OSError, ValueError) as error:
+            messagebox.showerror("Could not open the dataset folder", str(error), parent=self)
+
 
 class MainApp(ck.CTk):
     def  __init__(self):
@@ -300,7 +238,7 @@ class MainApp(ck.CTk):
         self.c=0
         self.startB=False
 
-        self.vid=cv2.VideoCapture(1)
+        self.vid = None
         self.grid_columnconfigure(0,weight=1)
 
         self.canvas=ck.CTkCanvas(self,width=600,height=400)
@@ -311,11 +249,17 @@ class MainApp(ck.CTk):
         self.modelFrame.grid_rowconfigure(0,weight=1)
         self.modelFrame.configure(fg_color="transparent")
 
-        self.combobox=ck.CTkComboBox(self.modelFrame,values=os.listdir('zavrseni modeli'),command=self.SetModel,state="readonly")
+        model_names = sorted(
+            model.name for model in MODELS.iterdir()
+            if model.is_dir() and (model / "pipeline.config").is_file()
+            and (model / "label_map.pbtxt").is_file()
+        ) if MODELS.is_dir() else []
+        self.combobox=ck.CTkComboBox(self.modelFrame,values=model_names,command=self.SetModel,state="readonly")
         self.combobox.grid(row=0,column=0,padx=(10,140))
 
-        self.ModelText="model harrow"
-        self.label=ck.CTkLabel(self.modelFrame,text="Selected: "+self.ModelText,font=("Roboto",20))
+        self.ModelText = "model harrow" if "model harrow" in model_names else next(iter(model_names), "")
+        self.combobox.set(self.ModelText)
+        self.label=ck.CTkLabel(self.modelFrame,text="Selected: "+(self.ModelText or "No models"),font=("Roboto",20))
         self.label.grid(row=0,column=1,pady=20,padx=(140,10))
 
         self.button=ck.CTkButton(self,text="Start",command=self.start)
@@ -333,6 +277,26 @@ class MainApp(ck.CTk):
         self.Sbutton.grid(row=0,column=1,pady=5,padx=(250,10))
         self.updateFrame()
     def start(self):
+        if not self.ModelText:
+            messagebox.showinfo("No model selected", "Add a model as described in the README or train one.", parent=self)
+            return
+        model_dir = MODELS / self.ModelText
+        self.checkpoint = tf.train.latest_checkpoint(str(model_dir))
+        if self.checkpoint is None and (model_dir / "ckpt-5.index").is_file():
+            self.checkpoint = str(model_dir / "ckpt-5")
+        if self.checkpoint is None:
+            messagebox.showerror("Checkpoint not found", f"No TensorFlow checkpoint in {model_dir}.", parent=self)
+            return
+
+        for device in (1, 0):
+            self.vid = cv2.VideoCapture(device)
+            if self.vid.isOpened():
+                break
+            self.vid.release()
+        else:
+            messagebox.showerror("Camera unavailable", "Connect a camera and allow camera access.", parent=self)
+            return
+
         self.Sbutton.configure(state="normal")
         self.button.configure(state="disabled")
         self.c=1
@@ -341,6 +305,8 @@ class MainApp(ck.CTk):
 
     def stop(self):
         self.startB=False
+        if self.vid is not None:
+            self.vid.release()
         self.Sbutton.configure(state="disabled")
         self.button.configure(state="normal")
 
@@ -360,28 +326,22 @@ class MainApp(ck.CTk):
         return detections
     def updateFrame(self):
         if(self.c==1):
-            self.TF_RECORD_SCRIPT_NAME = 'generate_tfrecord.py'
-            self.LABEL_MAP_NAME = 'label_map.pbtxt'
-
-            self.paths = {
-                'CHECKPOINT_PATH': os.path.join('zavrseni modeli', self.ModelText),
-            }
-
-            self.files = {
-                'PIPELINE_CONFIG': os.path.join('zavrseni modeli', self.ModelText, 'pipeline.config'),
-                'LABELMAP': os.path.join('zavrseni modeli', self.ModelText, 'label_map.pbtxt')
-            }
-            self.configs = config_util.get_configs_from_pipeline_file(self.files['PIPELINE_CONFIG'])
+            model_dir = MODELS / self.ModelText
+            self.configs = config_util.get_configs_from_pipeline_file(str(model_dir / "pipeline.config"))
             self.detection_model = model_builder.build(model_config=self.configs['model'], is_training=False)
 
             self.ckpt = tf.compat.v2.train.Checkpoint(model=self.detection_model)
-            self.ckpt.restore(os.path.join(self.paths['CHECKPOINT_PATH'], 'ckpt-5')).expect_partial()
+            self.ckpt.restore(self.checkpoint).expect_partial()
 
-            self.category_index = label_map_util.create_category_index_from_labelmap(self.files['LABELMAP'])
+            self.category_index = label_map_util.create_category_index_from_labelmap(str(model_dir / "label_map.pbtxt"))
 
         if(self.startB==True):
             self.c=self.c+1
             ret, frame = self.vid.read()
+            if not ret:
+                self.stop()
+                messagebox.showerror("Camera unavailable", "Could not read a frame from the camera.", parent=self)
+                return
             frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             self.image_np = np.array(frame)
             if self.image_np is not None:
@@ -422,8 +382,9 @@ class MainApp(ck.CTk):
         app2 = HowApp()
         app2.resizable(False, False)
         app2.mainloop()
-ck.set_appearance_mode("dark")
-ck.set_default_color_theme("dark-blue")
-app=MainApp()
-app.resizable(False,False)
-app.mainloop()
+if __name__ == "__main__":
+    ck.set_appearance_mode("dark")
+    ck.set_default_color_theme("dark-blue")
+    app = MainApp()
+    app.resizable(False, False)
+    app.mainloop()

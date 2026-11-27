@@ -1,6 +1,6 @@
 # Angelus 2.0
 
-Angelus 2.0 is software for **creating, training, and testing custom computer vision models**. It's made using **TensorFlow Object Detection**, and for the UI, I used **KivyMD**.
+Angelus 2.0 is software for **creating, training, and testing custom computer vision models**. It's made using **TensorFlow Object Detection**, and the desktop interface uses **CustomTkinter**.
 
 ## Fun Fact
 
@@ -12,17 +12,43 @@ Angelus 2.0 is the project that I worked on the most, and it took me the most am
 
 ## Setup
 
-Since there are a lot of libraries that are just a pain in the ass to set up, here is a link to download the whole Python venv:
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and clone or download this repository. The setup targets 64-bit Windows and x86-64 Linux. On Arch Linux, install the system libraries and build tools with `sudo pacman -S --needed base-devel tk libglvnd xdg-utils`. Wayland desktops such as Hyprland also need XWayland. On Windows, install the [Microsoft Visual C++ Redistributable (x64)](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) and the [Visual Studio Build Tools](https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio) with the Desktop development with C++ workload. The original versions of pandas, pycocotools and PyYAML build from source.
 
-**[Download Python Virtual Environment](https://drive.google.com/drive/folders/1k0myqTlWjnB7F1-aAYvEowFn7UQnZbLK?usp=sharing)**
+Run this command from the project directory, or double-click `RUN.bat` on Windows.
 
-Models are from the **TensorFlow Model Zoo**, so if you want, you can change to a more advanced model from there. However, training and testing the model will be hard depending on which model you choose and what GPU you have.
+```sh
+uv run --locked python run_angelus.py
+```
 
-### Running Angelus
+On the first run, uv selects Python 3.10.9, creates a local `.venv` and installs the versions recorded in `uv.lock`. The launcher downloads the original TensorFlow Object Detection and LabelImg source revisions, verifies the downloads and compiles the Protobuf schemas and Qt resources. This takes a few minutes and requires internet access. To check that setup completed without opening the desktop window, run `uv run --locked python run_angelus.py --check`.
 
-You run Angelus by simply running `run.bat`.
+### Tcl/Tk on Linux
 
-I didn't make this an `.exe` because it's really slow, and running it from the console is much faster.
+The launcher locates the Tcl/Tk files bundled with uv's Python 3.10.9. If the old
+standalone interpreter crashes with an `[xcb]` error when opening the window,
+build the same Python version with your system Tcl/Tk and point uv to it.
+On Arch Linux, use the OpenSSL 3 compatibility package when building Python
+3.10.9. This lets the system keep its default OpenSSL version.
+
+```sh
+sudo pacman -S --needed pyenv base-devel tk openssl-3 zlib xz libffi
+PKG_CONFIG_PATH=/usr/lib/openssl-3/pkgconfig pyenv install -s 3.10.9
+angelus_python="$(pyenv root)/versions/3.10.9/bin/python3.10"
+"$angelus_python" -c 'import ssl, tkinter; print(ssl.OPENSSL_VERSION, tkinter.TkVersion)'
+uv run --locked --python "$angelus_python" python run_angelus.py
+```
+
+### Run detection with an existing model
+
+The app opens with an empty model list on a clean checkout. Download one or more trained model folders from the [Angelus model archive](https://drive.google.com/drive/folders/1xlXyUtmcuQZGdJvzXqrbQz5j-jKbZuzW), or reuse your own. Place each model folder inside `zavrseni modeli/` in the project directory. Each folder should contain `pipeline.config`, `label_map.pbtxt`, and the TensorFlow checkpoint files. Restart Angelus, select a model and press **Start** with a camera connected.
+
+### Prepare for training
+
+1. Download [SSD MobileNet V2 FPNLite 320×320](https://storage.googleapis.com/download.tensorflow.org/models/object_detection/tf2/20200711/ssd_mobilenet_v2_fpnlite_320x320_coco17_tpu-8.tar.gz) from the TensorFlow Model Zoo.
+2. Extract the model folder into `Tensorflow/workspace/pre-trained-models/`. The model's `pipeline.config` and `checkpoint/` should be directly inside the extracted model folder.
+3. Annotate images in Pascal VOC format with **Label**, then use **Separate** to open the train and test directories. Put each image and its XML annotation together in the appropriate directory before pressing **Train**.
+
+CPU training and inference are available with TensorFlow 2.9.0. For NVIDIA acceleration on native Windows, the original TensorFlow build expects CUDA 11.2 and cuDNN 8. Training speed depends on the hardware and dataset size.
 
 ---
 
