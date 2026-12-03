@@ -2,6 +2,12 @@
 
 Angelus 2.0 is software for **creating, training, and testing custom computer vision models**. It's made using **TensorFlow Object Detection**, and the desktop interface uses **CustomTkinter**.
 
+## Recognition and Media
+
+Angelus 2.0 won second place in the applications category at the 2025 Nojman programming competition in Senta. [Competition results from Tehnička škola Kikinda](https://www.tsk.edu.rs/index.php/ucenici/redovni-ucenici/ucenik-generacije/8-vesti/526-uspeh-nasih-ucenika-na-takmicenju-nojman)
+
+Radio Television of Vojvodina (RTV) interviewed Miloš Grebec about the project. [Read the RTV report (in Serbian)](https://www.rtv.rs/sr_lat/vojvodina/banat/ucenici-kikindske-tehnicke-skole-osvojili-nagrade-na-programerskom-takmicenju-u-senti_1605281.html)
+
 ## Fun Fact
 
 This project cost me an arm and a leg in terms of my hair. I was so nervous and stressed while doing this that I started balding.
